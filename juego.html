@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego de Carreras Simple</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+            font-family: Arial, sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 400px;
+            height: 600px;
+            background-color: #333;
+            overflow: hidden;
+            border: 2px solid #000;
+        }
+        #road {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(#333 0%, #333 20px, #fff 20px, #fff 40px);
+            animation: moveRoad 0.5s linear infinite;
+        }
+        @keyframes moveRoad {
+            0% { top: 0; }
+            100% { top: 40px; }
+        }
+        #car {
+            position: absolute;
+            bottom: 20px;
+            left: 160px;
+            width: 80px;
+            height: 120px;
+            background-color: #ff0000;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        #car::before {
+            content: '';
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            width: 60px;
+            height: 40px;
+            background-color: #000;
+            border-radius: 5px;
+        }
+        #car::after {
+            content: '';
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            width: 60px;
+            height: 40px;
+            background-color: #000;
+            border-radius: 5px;
+        }
+        .obstacle {
+            position: absolute;
+            width: 80px;
+            height: 120px;
+            background-color: #00ff00;
+            border-radius: 10px;
+            animation: moveObstacle 2s linear infinite;
+        }
+        @keyframes moveObstacle {
+            0% { top: -120px; }
+            100% { top: 600px; }
+        }
+        #score {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #fff;
+            font-size: 20px;
+        }
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 30px;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="road"></div>
+        <div id="car"></div>
+        <div id="score">Puntuación: 0</div>
+        <div id="game-over">¡Juego Terminado!<br>Puntuación: <span id="final-score"></span><br>Presiona R para reiniciar</div>
+    </div>
+
+    <script>
+        const car = document.getElementById('car');
+        const gameContainer = document.getElementById('game-container');
+        const scoreElement = document.getElementById('score');
+        const gameOverElement = document.getElementById('game-over');
+        const finalScoreElement = document.getElementById('final-score');
+
+        let carPosition = 160; // Posición inicial en X
+        let speed = 5; // Velocidad de movimiento del coche
+        let obstacles = [];
+        let score = 0;
+        let gameOver = false;
+        let obstacleInterval;
+        let gameLoopInterval;
+        let keysPressed = {}; // Objeto para rastrear teclas presionadas
+
+        // Eventos de teclas
+        document.addEventListener('keydown', (e) => {
+            keysPressed[e.key] = true;
+            if (gameOver && (e.key === 'r' || e.key === 'R')) {
+                resetGame();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keysPressed[e.key] = false;
+        });
+
+        // Actualizar posición del coche basado en teclas presionadas
+        function updateCarPosition() {
+            if (keysPressed['ArrowLeft'] && carPosition > 0) {
+                carPosition -= speed;
+            }
+            if (keysPressed['ArrowRight'] && carPosition < 320) {
+                carPosition += speed;
+            }
+            car.style.left = `${carPosition}px`;
+        }
+
+        // Crear obstáculos
+        function createObstacle() {
+            const obstacle = document.createElement('div');
+            obstacle.classList.add('obstacle');
+            const lane = Math.floor(Math.random() * 3); // 0, 1, 2 carriles
+            obstacle.style.left = `${lane * 120 + 40}px`; // Posiciones: 40, 160, 280
+            obstacle.style.top = '-120px';
+            gameContainer.appendChild(obstacle);
+            obstacles.push(obstacle);
+        }
+
+        // Mover obstáculos y chequear colisiones
+        function updateObstacles() {
+            obstacles.forEach((obs, index) => {
+                let top = parseInt(obs.style.top) + 5; // Velocidad de obstáculos
+                obs.style.top = `${top}px`;
+
+                // Remover si sale de pantalla
+                if (top > 600) {
+                    obs.remove();
+                    obstacles.splice(index, 1);
+                    score += 1;
+                    scoreElement.textContent = `Puntuación: ${score}`;
+                }
+
+                // Chequear colisión
+                const carRect = car.getBoundingClientRect();
+                const obsRect = obs.getBoundingClientRect();
+                if (
+                    carRect.left < obsRect.right &&
+                    carRect.right > obsRect.left &&
+                    carRect.top < obsRect.bottom &&
+                    carRect.bottom > obsRect.top
+                ) {
+                    endGame();
+                }
+            });
+        }
+
+        // Bucle principal del juego
+        function gameLoop() {
+            if (!gameOver) {
+                updateCarPosition();
+                updateObstacles();
+            }
+        }
+
+        // Terminar juego
+        function endGame() {
+            gameOver = true;
+            clearInterval(obstacleInterval);
+            clearInterval(gameLoopInterval);
+            gameOverElement.style.display = 'block';
+            finalScoreElement.textContent = score;
+        }
+
+        // Reiniciar juego
+        function resetGame() {
+            gameOver = false;
+            score = 0;
+            scoreElement.textContent = `Puntuación: ${score}`;
+            gameOverElement.style.display = 'none';
+            obstacles.forEach(obs => obs.remove());
+            obstacles = [];
+            carPosition = 160;
+            car.style.left = `${carPosition}px`;
+            keysPressed = {};
+            startGame();
+        }
+
+        // Iniciar juego
+        function startGame() {
+            obstacleInterval = setInterval(createObstacle, 1500); // Crear obstáculo cada 1.5s (ajustable)
+            gameLoopInterval = setInterval(gameLoop, 20); // Actualizar cada 20ms
+        }
+
+        startGame();
+    </script>
+</body>
+</html>
